@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classic Pong Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2rem;
+            letter-spacing: 2px;
+        }
+
+        canvas {
+            background-color: #000;
+            border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+        }
+
+        p {
+            color: #888;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <h1>PONG</h1>
+    <canvas id="pongCanvas" width="800" height="500"></canvas>
+    <p>Controls: Move Mouse OR Use Up/Down Arrow Keys</p>
+</div>
+
+<script>
+    const canvas = document.getElementById("pongCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Game Objects
+    const paddleWidth = 10;
+    const paddleHeight = 100;
+    const ballRadius = 8;
+
+    const player = {
+        x: 0,
+        y: canvas.height / 2 - paddleHeight / 2,
+        width: paddleWidth,
+        height: paddleHeight,
+        score: 0,
+        speed: 8
+    };
+
+    const computer = {
+        x: canvas.width - paddleWidth,
+        y: canvas.height / 2 - paddleHeight / 2,
+        width: paddleWidth,
+        height: paddleHeight,
+        score: 0,
+        speed: 4.5 // Adjust this to make the computer harder or easier
+    };
+
+    const ball = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: ballRadius,
+        speed: 5,
+        velocityX: 5,
+        velocityY: 5
+    };
+
+    // Control States for Keyboard
+    let upPressed = false;
+    let downPressed = false;
+
+    // Event Listeners
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp") upPressed = true;
+        if (e.key === "ArrowDown") downPressed = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowUp") upPressed = false;
+        if (e.key === "ArrowDown") downPressed = false;
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        // Center the paddle on the mouse cursor
+        player.y = e.clientY - rect.top - player.height / 2;
+    });
+
+    // Drawing Functions
+    function drawRect(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+    }
+
+    function drawCircle(x, y, r, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2, false);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function drawNet() {
+        for (let i = 0; i <= canvas.height; i += 15) {
+            drawRect(canvas.width / 2 - 1, i, 2, 10, "#fff");
+        }
+    }
+
+    function drawText(text, x, y, color) {
+        ctx.fillStyle = color;
+        ctx.font = "45px 'Courier New'";
+        ctx.fillText(text, x, y);
+    }
+
+    // Reset Ball to Center after a point
+    function resetBall() {
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height / 2;
+        // Reverse direction and reset speed
+        ball.velocityX = -ball.velocityX > 0 ? 5 : -5;
+        ball.velocityY = (Math.random() * 2 - 1) * 5; 
+        ball.speed = 5;
+    }
+
+    // Collision Detection (Bounding Box)
+    function collision(b, p) {
+        p.top = p.y;
+        p.bottom = p.y + p.height;
+        p.left = p.x;
+        p.right = p.x + p.width;
+
+        b.top = b.y - b.radius;
+        b.bottom = b.y + b.radius;
+        b.left = b.x - b.radius;
+        b.right = b.x + b.radius;
+
+        return b.right > p.left && b.top < p.bottom && b.left < p.right && b.bottom > p.top;
+    }
+
+    // Game Update Logic
+    function update() {
+        // Keyboard movement for Player
+        if (upPressed && player.y > 0) {
+            player.y -= player.speed;
+        } else if (downPressed && player.y < canvas.height - player.height) {
+            player.y += player.speed;
+        }
+
+        // Prevent mouse control from moving paddle out of bounds
+        if (player.y < 0) player.y = 0;
+        if (player.y > canvas.height - player.height) player.y = canvas.height - player.height;
+
+        // Simple AI for Computer Paddle (tracks ball center)
+        const computerTarget = ball.y - (computer.height / 2);
+        computer.y += (computerTarget - computer.y) * 0.1; // Smooth tracking
+        
+        // Keep computer paddle in bounds
+        if (computer.y < 0) computer.y = 0;
+        if (computer.y > canvas.height - computer.height) computer.y = canvas.height - computer.height;
+
+        // Move the ball
+        ball.x += ball.velocityX;
+        ball.y += ball.velocityY;
+
+        // Wall collision (Top & Bottom)
+        if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+            ball.velocityY = -ball.velocityY;
+        }
+
+        // Check which paddle the ball is heading towards
+        let playerOrComputer = (ball.x < canvas.width / 2) ? player : computer;
+
+        // Paddle Collision Detection
+        if (collision(ball, playerOrComputer)) {
+            // Check where the ball hit the paddle
+            let collidePoint = (ball.y - (playerOrComputer.y + playerOrComputer.height / 2));
+            // Normalize the value
+            collidePoint = collidePoint / (playerOrComputer.height / 2);
+            
+            // Calculate angle in Radians (45 degrees max)
+            let angleRad = (Math.PI / 4) * collidePoint;
+            
+            // X direction of the ball when hit
+            let direction = (ball.x < canvas.width / 2) ? 1 : -1;
+            
+            // Change velocity X and Y
+            ball.velocityX = direction * ball.speed * Math.cos(angleRad);
+            ball.velocityY = ball.speed * Math.sin(angleRad);
+            
+            // Increase speed slightly with every hit
+            ball.speed += 0.5;
+        }
+
+        // Score Update & Reset
+        if (ball.x - ball.radius < 0) {
+            computer.score++;
+            resetBall();
+        } else if (ball.x + ball.radius > canvas.width) {
+            player.score++;
+            resetBall();
+        }
+    }
+
+    // Render Game Objects
+    function render() {
+        // Clear the canvas
+        drawRect(0, 0, canvas.width, canvas.height, "#000");
+
+        // Draw the components
+        drawNet();
+        drawText(player.score, canvas.width / 4, canvas.height / 5, "#fff");
+        drawText(computer.score, 3 * canvas.width / 4, canvas.height / 5, "#fff");
+        drawRect(player.x, player.y, player.width, player.height, "#fff");
+        drawRect(computer.x, computer.y, computer.width, computer.height, "#fff");
+        drawCircle(ball.x, ball.y, ball.radius, "#fff");
+    }
+
+    // Main Game Loop
+    function gameLoop() {
+        update();
+        render();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Start the game
+    gameLoop();
+</script>
+
+</body>
+</html>
+
